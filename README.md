@@ -1,81 +1,52 @@
 # CSV Join Audit
 
-**Catch accidental data explosions before they happen.**
+Before joining two large CSVs, check how many rows the join would create. The tool calculates exact equality-join cardinality from key frequencies rather than materializing the joined table.
 
-CSV Join Audit estimates the exact row count of an equality join without creating the joined table. It's a small, zero-dependency preflight for analysts, data engineers and ML practitioners who need to stop a silent many-to-many join from inflating a dataset, a dashboard or a training corpus.
+The included fictional orders and events datasets have only 43 and 33 rows, but one customer/region pair occurs 40 times in one table and 30 in the other. That pair alone accounts for 1,200 matched rows.
 
-```
-        43 orders                   33 events
-             │                           │
-             └──────── JOIN ─────────────┘
-                          │
-                    1,201 rows  !
-```
-
-A single shared customer-region pair appears 40 times in orders and 30 times in events. Matching them produces **1,200 rows for that pair alone**. One other pair adds a row. The input is tiny; the output is not. This tool makes the risk visible before executing the join.
-
-## Quick start
-
-Python 3.10+; no third-party packages, services or network access.
+## Try the fan-out example
 
 ```sh
 python join_audit.py example_orders.csv example_events.csv --left-key customer_id --left-key region --right-key client_id --right-key region
 ```
 
-Both example files are fictional and contain no personal or proprietary data. Their report is:
-
 | Metric | Result |
 |---|---:|
-| Input rows (left / right) | 43 / 33 |
-| Observed relationship | many-to-many |
+| Left / right input rows | 43 / 33 |
 | Matched composite keys | 2 |
-| Inner join | **1,201** |
-| Left join | 1,203 |
-| Right join | 1,203 |
-| Full outer join | 1,205 |
-| Largest anonymous pair | 40 × 30 = 1,200 |
-| Extra rows above larger side of that pair | 1,160 |
+| Observed relationship | many-to-many |
+| Inner | 1,201 |
+| Left / right | 1,203 / 1,203 |
+| Full outer | 1,205 |
+| Largest anonymous group | 40 × 30 = 1,200 |
+| Extra rows above that group's larger side | 1,160 |
 
-## Stop data-pipeline regressions
-
-Fail a CI job if the right-side lookup has duplicates, or if the selected join would exceed your row budget.
+## Use as a pipeline guard
 
 ```sh
 python join_audit.py example_orders.csv example_events.csv --left-key customer_id --left-key region --right-key client_id --right-key region --expect many-to-one --join inner --max-rows 100 --require-matches --html audit.html
 ```
 
-This example intentionally exits **1**: it violates the right-side uniqueness rule and the maximum allowed rows. You still receive the JSON report and an offline HTML report.
+That command intentionally exits 1: the right lookup violates uniqueness and the inner result exceeds the cap. The JSON and offline HTML reports are still produced. Open the [included report](example_report.html) to see the visual format.
 
-| Option | Meaning |
+| Argument | Purpose |
 |---|---|
-| `--left-key` / `--right-key` | Repeat in matching order for composite keys. Column names may differ between files. |
-| `--expect one-to-one` | Both inputs must have unique nonblank keys. |
-| `--expect one-to-many` | Left keys must be unique; right duplicates allowed. |
-| `--expect many-to-one` | Right keys must be unique; left duplicates allowed. |
-| `--expect many-to-many` | No uniqueness restriction; combine with a row cap. |
-| `--join inner\|left\|right\|full` | Select which estimate the maximum-row check uses; all four estimates are always returned. |
-| `--max-rows N` | Fail if the selected estimate is strictly greater than N. |
-| `--require-matches` | Fail if no keys match. |
-| `--preview-limit N` | Limit anonymous multiplication groups (default 5, zero disables). |
-| `--html PATH` | Write an offline visual report containing only aggregate counts. |
-| `--title TEXT` | Set the escaped report title. |
+| --left-key / --right-key | Repeat in matching order for composite keys; names may differ. |
+| --expect one-to-one | Both sides need unique nonblank keys. |
+| --expect one-to-many | Left keys must be unique. |
+| --expect many-to-one | Right keys must be unique. |
+| --expect many-to-many | No uniqueness restriction. |
+| --join inner / left / right / full | Choose the estimate used for the row cap. All four counts are still reported. |
+| --max-rows N | Fail when the selected estimate exceeds N. |
+| --require-matches | Fail when there are no matching keys. |
+| --preview-limit N | Number of anonymous multiplication groups (default 5, zero disables). |
+| --html PATH / --title TEXT | Create an offline aggregate-count report; the title is escaped. |
 
-Expectations are **upper bounds** based on uniqueness across each entire input, not just matched keys. A one-to-one result may satisfy a many-to-one expectation. The observed relationship, by contrast, describes only matched keys. No-match can be legitimate and therefore only fails when explicitly requested.
+Expectations are upper bounds on uniqueness across the entire input, including unmatched nonblank keys. A one-to-one result can satisfy a many-to-one requirement. The observed relationship considers only matched keys. A no-match result passes unless explicitly prohibited.
 
-**Exit codes:** 0 – checks pass or no failing checks were configured; 1 – a configured guard fails; 2 – invalid or unreadable input, malformed CSV or invalid arguments.
+Exit 0 = configured guards pass (or none configured); 1 = guard failure; 2 = invalid arguments, unreadable or malformed input.
 
-## Privacy-safe HTML report
-
-Open the included [example report file](example_report.html), or save your own report with `--html`.
-
-- A responsive summary shows inputs, output estimates, missing and unmatched rows.
-- The fan-out table ranks groups by estimated output size, exposing their left/right counts and both-side fan-out, without keys or raw values.
-- Both-side fan-out for a pair = product minus the larger side's row count. This differs from a one-to-many or many-to-one increase relative to the smaller input.
-- Reports contain no dataset filenames, row values, embedded scripts, remote images or external fonts. The optional supplied title is escaped.
-
-Report counts themselves may still be sensitive; review the report before sharing it. Keep the report output outside source CSVs.
-
-## Python API
+## Use from Python
 
 ```python
 from join_audit import key_counts, audit, evaluate, render_html
@@ -83,31 +54,27 @@ from join_audit import key_counts, audit, evaluate, render_html
 left, left_missing = key_counts("example_orders.csv", ["customer_id", "region"])
 right, right_missing = key_counts("example_events.csv", ["client_id", "region"])
 report = audit(left, right, left_missing, right_missing, preview_limit=3)
+report["checks"] = evaluate(report, expectation="many-to-one", join="inner", max_rows=100)
+print(report["inner_rows"], report["checks"]["passed"])  # 1201 False
 
-checks = evaluate(report, expectation="many-to-one", join="inner", max_rows=100)
-report["checks"] = checks
-print(report["inner_rows"], checks["passed"])  # 1201 False
-
-with open("audit.html", "w", encoding="utf-8") as f:
-    f.write(render_html(report))
+with open("audit.html", "w", encoding="utf-8") as file:
+    file.write(render_html(report))
 ```
 
-The original single-column API remains supported: `key_counts(path, "id")` returns string keys and missing-row counts.
+The original single-column API remains supported: key_counts(path, "id") returns string keys and missing-row counts.
 
-## What the estimates mean
+## Matching and privacy
 
-For a nonblank matched key with frequencies L and R, the output contains L × R matched rows. Inner joins sum those products. Left/right/full joins also retain the appropriate unmatched input rows. Blank key components are deliberately treated as unmatched, including on both sides. Keys are case-sensitive, trimmed strings; there is no numeric coercion.
+For matched nonblank key frequencies L and R, each group creates L × R joined rows. Inner joins sum those products; outer joins additionally retain the relevant unmatched input rows. Keys are case-sensitive trimmed strings with no numeric coercion. A composite with any blank component never matches, even another blank.
 
-This matches an equality join **under those explicit rules**, not every SQL or DataFrame engine's null or whitespace behavior. The tool does not reproduce non-equality joins, filtering after joins, or evolving input data. In particular, pandas can match null keys unlike this tool.
+The report only shows aggregate counts. Its anonymous multiplication table ranks groups, reporting L, R, the estimate and both-side fan-out = L × R - max(L, R). That is different from expansion relative to the smaller side. No filenames, key/row values, scripts or external fonts/images are embedded. Counts can themselves be sensitive; review before sharing, and write HTML somewhere other than either input CSV.
 
-The scan stores distinct-key counters and matched keys rather than records or output rows: memory grows with distinct keys, not the potentially enormous joined output. It uses Python arbitrary-precision integer counts for exact multiplication.
+These rules may differ from SQL or pandas null behavior. The tool does not model non-equality joins, filters applied after joining or changes to the files after scanning. Memory grows with distinct keys rather than the materialized output; counts use arbitrary-precision integers.
 
-## Run tests
+Python 3.10+ and no external dependencies.
 
 ```sh
 python -m unittest -v
 ```
-
-Tests cover fan-out, composite keys, unmatched and blank rows, exact row counts, CI guards, HTML escaping, and input overwrite prevention. Contributions are welcome. Useful extensions include Parquet support, normalized typed keys and join-chain estimation, but we intentionally keep the initial CSV tool dependency-free.
 
 MIT licensed.
