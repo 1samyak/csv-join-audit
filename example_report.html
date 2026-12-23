@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orders × events: accidental row explosion</title>
+<style>
+:root{color-scheme:light;--ink:#152238;--muted:#526279;--border:#d9e3ed;--brand:#087f8c;--soft:#eef6f5}
+*{box-sizing:border-box} body{margin:0;background:#f5f8fc;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:42px 20px 60px} header{border-bottom:1px solid var(--border);padding-bottom:24px}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.13;margin:.7rem 0} h2{font-size:1.38rem;margin:0 0 16px}
+p{margin:.4rem 0} .eyebrow,.label{text-transform:uppercase;letter-spacing:.09em;font-size:.76rem;font-weight:700;color:var(--muted)}
+.badge{display:inline-block;border-radius:999px;padding:4px 12px;font-weight:700} .pass{color:#12613b;background:#e0f4e9} .fail{color:#a52622;background:#ffebe9}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:20px 0}
+.card,.panel{background:white;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 2px 4px #15223808} .card strong{font-size:2.2rem;line-height:1.1}
+.panel{margin:16px 0} .muted{color:var(--muted)} .bar-row{display:grid;grid-template-columns:88px 1fr minmax(60px,auto);gap:12px;align-items:center;margin:13px 0}
+.track{height:16px;background:#e4eef2;border-radius:10px;overflow:hidden} .bar{height:100%;background:var(--brand);border-radius:10px}
+.table-wrap{overflow-x:auto} table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--border);padding:11px 9px} th{background:#eef4f9} .notes{font-size:.9rem}
+@media(max-width:460px){.bar-row{grid-template-columns:65px 1fr auto;gap:6px} .panel{padding:13px}}
+@media print{body{background:white} .panel,.card{box-shadow:none}}
+</style></head><body><main>
+<header><p class="eyebrow">Offline · Pre-join diagnostic</p><h1>Orders × events: accidental row explosion</h1>
+<p class="muted">Estimate cardinality before a join unexpectedly expands your data.</p><p><span class="badge fail">FAIL</span> &nbsp; right side violates required key uniqueness; inner join estimate 1201 exceeds row cap 100</p></header>
+<section class="grid" aria-label="Key metrics">
+<article class="card"><p class="label">Left input</p><strong>43</strong><p class="muted">Rows before joining</p></article>
+<article class="card"><p class="label">Right input</p><strong>33</strong><p class="muted">Rows before joining</p></article>
+<article class="card"><p class="label">Inner estimate</p><strong>1,201</strong><p class="muted">Exact row count under stated key rules</p></article>
+<article class="card"><p class="label">Multiplying keys</p><strong>1</strong><p class="muted">Matching keys that produce multiple rows</p></article>
+</section>
+<section class="panel"><h2>Estimated output rows</h2><div class="bar-row"><span>Inner</span><div class="track"><div class="bar" style="width:99.67%"></div></div><b>1,201</b></div><div class="bar-row"><span>Left</span><div class="track"><div class="bar" style="width:99.83%"></div></div><b>1,203</b></div><div class="bar-row"><span>Right</span><div class="track"><div class="bar" style="width:99.83%"></div></div><b>1,203</b></div><div class="bar-row"><span>Full outer</span><div class="track"><div class="bar" style="width:100.00%"></div></div><b>1,205</b></div>
+<p class="muted">Observed matched-key relationship: <b>many-to-many</b></p></section>
+<section class="panel"><h2>Where the fan-out happens</h2><p class="muted">Anonymous groups sorted by estimated join rows. Key values are never included.</p>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Left</th><th>Right</th><th>Join rows</th><th>Both-side fan-out</th></tr></thead>
+<tbody><tr><td>1</td><td>40</td><td>30</td><td>1,200</td><td>1,160</td></tr></tbody></table></div>
+<p class="notes muted">Both-side fan-out = join rows − the larger side’s row count. One-to-many keys can multiply rows without both-side fan-out.</p></section>
+<section class="grid" aria-label="Data quality">
+<article class="card"><p class="label">Left unmatched</p><strong>2</strong><p class="muted">1 missing keys; 1 duplicate nonblank keys</p></article>
+<article class="card"><p class="label">Right unmatched</p><strong>2</strong><p class="muted">0 missing keys; 1 duplicate nonblank keys</p></article>
+</section>
+<p class="notes muted">Assumptions: case-sensitive, trimmed string keys; blank components never match. This is a snapshot of the supplied CSVs, not a guarantee about data changing after the scan. No external resources, scripts or row values are embedded.</p>
+</main></body></html>
