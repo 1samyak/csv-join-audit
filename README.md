@@ -4,9 +4,17 @@ Before joining two large CSVs, check how many rows the join would create. The to
 
 The included fictional orders and events datasets have only 43 and 33 rows, but one customer/region pair occurs 40 times in one table and 30 in the other. That pair alone accounts for 1,200 matched rows.
 
+![Bundled synthetic example: 43 and 33 input rows, 1,201 inner-join rows.](example-preview.svg)
+
+[View the example report source](example_report.html) — download and open locally to interact with or view the complete report.
+
 ## Try the fan-out example
 
+Python 3.10 or newer; standard library only. No packages to install.
+
 ```sh
+git clone https://github.com/1samyak/csv-join-audit.git
+cd csv-join-audit
 python join_audit.py example_orders.csv example_events.csv --left-key customer_id --left-key region --right-key client_id --right-key region
 ```
 
